@@ -2,11 +2,14 @@
 # Open a Herdr tab running interactive Claude on a prompt, for scheduled jobs
 # that need Claude's judgment or a follow-up conversation (Hermes `--no-agent`
 # scripts call this; the gate, if any, runs before it). Same launch as gsd.
-#   herdr-claude-job <workspace label> <tab label> <cwd> <prompt>
+#   herdr-claude-job [--incontext] <workspace label> <tab label> <cwd> <prompt>
+# --incontext runs Claude on the InContext Team login (CLAUDE_CONFIG_DIR=~/.claude-incontext), as gsd --incontext does.
 # Skips if a tab with that label is already open in the workspace.
 set -euo pipefail
 export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
-[ $# -eq 4 ] || { echo "usage: herdr-claude-job <workspace> <tab label> <cwd> <prompt>" >&2; exit 2; }
+envp=""
+if [ "${1:-}" = --incontext ]; then envp="CLAUDE_CONFIG_DIR=$HOME/.claude-incontext "; shift; fi
+[ $# -eq 4 ] || { echo "usage: herdr-claude-job [--incontext] <workspace> <tab label> <cwd> <prompt>" >&2; exit 2; }
 ws_label=$1 label=$2 cwd=$3 prompt=$4
 
 ws=$(herdr workspace list | jq -r --arg l "$ws_label" '.result.workspaces[] | select(.label==$l) | .workspace_id' | head -1)
@@ -15,5 +18,5 @@ if herdr tab list --workspace "$ws" | jq -e --arg l "$label" '.result.tabs[] | s
   echo "$label: tab already open in $ws_label"; exit 0
 fi
 pane=$(herdr tab create --workspace "$ws" --cwd "$cwd" --label "$label" --no-focus | jq -r '.result.root_pane.pane_id')
-herdr pane run "$pane" "claude --dangerously-skip-permissions $(printf %q "$prompt")"
+herdr pane run "$pane" "${envp}claude --dangerously-skip-permissions $(printf %q "$prompt")"
 echo "$label: started in Herdr ($ws_label)"
