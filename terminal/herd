@@ -602,6 +602,14 @@ def resolve_kind(kind, default):
     return kind
 
 
+def client_billed():
+    """True in a client-billed Claude session: `gsd --foundry` exports
+    CLAUDE_CODE_USE_FOUNDRY=1, `gsd --incontext` runs on ~/.claude-incontext.
+    A cursor reviewer there bills Matt's own seat for client work."""
+    return (os.environ.get("CLAUDE_CODE_USE_FOUNDRY") == "1"
+            or os.environ.get("CLAUDE_CONFIG_DIR") == str(Path.home() / ".claude-incontext"))
+
+
 def cmd_reviewer(args):
     """A second agent in a sibling pane — watchable, unlike a spawned tab.
 
@@ -612,6 +620,13 @@ def cmd_reviewer(args):
     screen, so `agent read` returns the tool-call rail and nothing it said.
     """
     check_name(args.name)
+    if client_billed():
+        # Default to claude here instead of letting a hook deny the call after
+        # the fact (19 denials across 10 runs in the 2026-12-07 retro week).
+        if args.kind == "cursor":
+            die("client-billed session: a cursor reviewer bills Matt's seat; "
+                "use --kind claude (on Foundry, an in-session subagent)")
+        args.kind = args.kind or "claude"
     args.kind = resolve_kind(args.kind, "cursor")
     task = args.task
     if args.task_file:
