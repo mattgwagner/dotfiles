@@ -647,8 +647,9 @@ def cmd_reviewer(args):
     # A freshly split pane needs its shell at an interactive prompt before
     # `agent start` will accept it.
     time.sleep(1.5)
+    extra = ["--", "--model", args.model] if args.model else []
     started = herdr("agent", "start", args.name, "--kind", args.kind,
-                    "--pane", pane, check=False)
+                    "--pane", pane, *extra, check=False)
     if started is None and not clear_trust_dialog(args.name):
         # Left OPEN on purpose: an unrecognised blocked UI is the one case
         # where the pane is the evidence.
@@ -1578,6 +1579,10 @@ def main():
     # file form is the one to reach for.
     s.add_argument("--task")
     s.add_argument("--task-file")
+    # gsd wants the reviewer on a different model than the driver; with Cursor
+    # off or banned (client-billed) that means e.g. `--kind claude --model
+    # sonnet`. 7 runs reached for this flag before it existed (retro 2026-12-07).
+    s.add_argument("--model", help="passed to the agent CLI as --model")
     s.add_argument("--timeout", type=int, default=120000)
     s.set_defaults(fn=cmd_reviewer)
 
