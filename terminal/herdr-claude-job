@@ -2,14 +2,23 @@
 # Open a Herdr tab running interactive Claude on a prompt, for scheduled jobs
 # that need Claude's judgment or a follow-up conversation (Hermes `--no-agent`
 # scripts call this; the gate, if any, runs before it). Same launch as gsd.
-#   herdr-claude-job [--incontext] <workspace label> <tab label> <cwd> <prompt>
+#   herdr-claude-job [--incontext] [--env NAME=VALUE]... <workspace label> <tab label> <cwd> <prompt>
 # --incontext runs Claude on the InContext Team login (CLAUDE_CONFIG_DIR=~/.claude-incontext), as gsd --incontext does.
+# --env sets a variable for the Claude process (e.g. SAASMAIL_DRAFT_ONLY=1 for support queue drafts).
 # Skips if a tab with that label is already open in the workspace.
 set -euo pipefail
 export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
 envp=""
-if [ "${1:-}" = --incontext ]; then envp="CLAUDE_CONFIG_DIR=$HOME/.claude-incontext "; shift; fi
-[ $# -eq 4 ] || { echo "usage: herdr-claude-job [--incontext] <workspace> <tab label> <cwd> <prompt>" >&2; exit 2; }
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --incontext) envp+="CLAUDE_CONFIG_DIR=$HOME/.claude-incontext "; shift ;;
+    --env)
+      [[ "${2:-}" =~ ^[A-Z_][A-Z0-9_]*=[A-Za-z0-9_./:-]*$ ]] || { echo "herdr-claude-job: --env needs NAME=VALUE (simple value)" >&2; exit 2; }
+      envp+="$2 "; shift 2 ;;
+    *) break ;;
+  esac
+done
+[ $# -eq 4 ] || { echo "usage: herdr-claude-job [--incontext] [--env NAME=VALUE]... <workspace> <tab label> <cwd> <prompt>" >&2; exit 2; }
 ws_label=$1 label=$2 cwd=$3 prompt=$4
 
 ws=$(herdr workspace list | jq -r --arg l "$ws_label" '.result.workspaces[] | select(.label==$l) | .workspace_id' | head -1)
