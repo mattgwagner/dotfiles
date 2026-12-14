@@ -24,7 +24,9 @@ Usage:
   herd gate <label> -- <cmd...>    run it, wait for it, exit with its code.
                                    Refuses to run into a pipe (`| tail` would
                                    exit with tail's 0); output is already
-                                   trimmed (--chars, default 4000).
+                                   trimmed (--chars, default 4000). Queues
+                                   for a per-host slot first (HERD_GATE_SLOTS,
+                                   default one per 6 cores).
   herd wait <pane> --match TEXT | --regex PAT [--timeout MS]
   herd read <target> [--lines N]   pane id or agent name
   herd spawn <name> --task "..." [--for <repo>]
@@ -65,6 +67,7 @@ pane some other client happens to have focused.
 """
 
 import argparse
+import fcntl
 import json
 import os
 import stat
@@ -475,6 +478,38 @@ def cmd_wait(args):
     print((res.get("read") or {}).get("text", ""))
 
 
+def gate_slot(label):
+    """Hold one of a few per-host gate slots for the life of this process.
+
+    Week of 2026-12-07: up to four gsd agents on thinkstation (12 cores) ran
+    full preflights at once. Load reached 31-52, 5s test timeouts failed 9
+    runs' gates, and 4 runs stalled overnight on a preflight until nudged.
+    Gates now queue: HERD_GATE_SLOTS at a time (default one per 6 cores, at
+    least 1). The lock is an flock, so a killed gate frees its slot. The
+    gate's --timeout starts once it holds a slot.
+    """
+    n = int(os.environ.get("HERD_GATE_SLOTS") or max(1, (os.cpu_count() or 6) // 6))
+    d = Path.home() / ".local/state/herd/gate-slots"
+    d.mkdir(parents=True, exist_ok=True)
+    waited = 0
+    while True:
+        for i in range(n):
+            f = open(d / f"{i}.lock", "w")
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if waited:
+                    print(f"-- {label}: got a gate slot after {waited // 60}m{waited % 60:02d}s",
+                          file=sys.stderr)
+                return f
+            except BlockingIOError:
+                f.close()
+        if not waited:
+            print(f"-- {label}: {n} gate(s) already running on this host; "
+                  "waiting for a slot", file=sys.stderr)
+        time.sleep(10)
+        waited += 10
+
+
 def cmd_gate(args):
     """Run a command in a sibling pane, wait for it to finish, report rc.
 
@@ -502,6 +537,7 @@ def cmd_gate(args):
             "last command's, not the gate's. Drop the `| ...` (output is already "
             "trimmed to --chars) or redirect to a file.", 2)
 
+    slot = gate_slot(args.label)  # held until this process exits
     token = f"HERD_{re.sub(r'[^A-Z0-9]', '_', args.label.upper())}_{os.urandom(3).hex().upper()}"
     pane = new_pane(args.label)
     herdr_text("pane", "run", pane, f'( {" ".join(cmd)} ); echo "{token} rc=$?"')
