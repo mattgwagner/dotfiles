@@ -253,7 +253,7 @@ OUT=$(herdr tab create --workspace "$WS" --cwd "$HOME" --label <repo>-<n> --no-f
 herdr pane run <root pane id from OUT> "gsd --incontext --level hard --task-file <brief.md> <issue url>"
 ```
 
-`gsd --spawn` refuses outside a Herdr pane (`HERDR_ENV != 1`), which is why a driver over SSH uses `tab create` + `pane run`. Verify the account against the live process, not the config: `tr '\\0' '\\n' < /proc/<pid>/environ | grep -E '^CLAUDE_CONFIG_DIR='` must show `~/.claude-incontext`, with no `ANTHROPIC_API_KEY` / `ANTHROPIC_FOUNDRY_API_KEY` in the environment; `CLAUDE_CONFIG_DIR=~/.claude-incontext claude auth status` shows the org. Add a repo to a board (`~/.config/gsd/board-dispatch.json`) only if every Ready card on it should dispatch: a board dispatches all of Ready, not just the cards someone tagged Matt on. Briefs for client repos must carry the client-PII rule verbatim.
+`gsd --spawn` refuses outside a Herdr pane (`HERDR_ENV != 1`), which is why a driver over SSH uses `tab create` + `pane run`. Verify the account against the live process, not the config: `tr '\0' '\n' < /proc/<pid>/environ | grep -E '^CLAUDE_CONFIG_DIR='` must show `~/.claude-incontext`, with no `ANTHROPIC_API_KEY` / `ANTHROPIC_FOUNDRY_API_KEY` in the environment; `CLAUDE_CONFIG_DIR=~/.claude-incontext claude auth status` shows the org. Add a repo to a board (`~/.config/gsd/board-dispatch.json`) only if every Ready card on it should dispatch: a board dispatches all of Ready, not just the cards someone tagged Matt on. Briefs for client repos must carry the client-PII rule verbatim.
 
 **Cursor quota switch:** while `~/.config/gsd/cursor-off-until` holds a future
 date (YYYY-MM-DD), `gsd --cursor` and `herd … --kind cursor` are refused and
