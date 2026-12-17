@@ -27,5 +27,5 @@ if herdr tab list --workspace "$ws" | jq -e --arg l "$label" '.result.tabs[] | s
   echo "$label: tab already open in $ws_label"; exit 0
 fi
 pane=$(herdr tab create --workspace "$ws" --cwd "$cwd" --label "$label" --no-focus | jq -r '.result.root_pane.pane_id')
-herdr pane run "$pane" "${envp}claude --dangerously-skip-permissions $(printf %q "$prompt")"
+herdr pane run "$pane" "${envp}claude --dangerously-skip-permissions --chrome $(printf %q "$prompt")"
 echo "$label: started in Herdr ($ws_label)"
