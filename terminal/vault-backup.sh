@@ -9,7 +9,7 @@ export PATH="/usr/bin:/bin:$HOME/.local/bin:$HOME/.local/share/mise/shims"
 REPO="$HOME/vault"
 BRANCH=main
 NODE="${VAULT_NODE:-$(hostname -s)}"
-[ "$NODE" = omarchy ] && NODE=beelink   # historical label in commit authors and alerts
+[ "$NODE" = omarchy ] && NODE=beelink   # historical label in commit authors
 cd "$REPO" || exit 0
 
 # Single-instance lock so overlapping runs can't race (atomic mkdir).
@@ -26,22 +26,11 @@ trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 
-# Telegram Matt when the job is stuck, so a wedged node can't go unnoticed for weeks.
-# Counts consecutive stuck cycles (conflict / rejected push; a fetch failure is just offline).
+# Count consecutive stuck cycles (conflict / rejected push; a fetch failure is just offline).
 FAILS="$REPO/.git/vault-backup.fails"
-TG_TOKEN=$(sed -n 's/^TELEGRAM_BOT_TOKEN=//p' "/home/matt/.hermes/.env" 2>/dev/null | tr -d "\"'")
-TG_CHAT=$(sed -n 's/^TELEGRAM_HOME_CHANNEL=//p' "/home/matt/.hermes/.env" 2>/dev/null | tr -d "\"'")
-alert() {
-  [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ] || return 0
-  curl -fsS -m 20 "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
-    --data-urlencode "chat_id=${TG_CHAT}" --data-urlencode "text=$1" >/dev/null 2>&1 || log "telegram alert failed"
-}
 stuck() {
   log "$1"
   n=$(( $(cat "$FAILS" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$FAILS"
-  if [ "$n" -eq 2 ] || [ $(( n % 24 )) -eq 2 ]; then
-    alert "Vault backup on ${NODE} stuck for $n cycles: $1. vault-merge-repair refused, so this needs a manual merge in ~/vault (runbook: reference_vault_git_hazards)."
-  fi
 }
 
 # 1. Self-heal any abandoned state from a prior interrupted run. THIS is the fix for
@@ -87,6 +76,5 @@ if ! git push -q origin "$BRANCH" 2>/dev/null; then
     git push -q origin "$BRANCH" 2>/dev/null || { stuck "push still rejected, retry next cycle"; exit 0; }
   fi
 fi
-[ "$(cat "$FAILS" 2>/dev/null || echo 0)" -ge 2 ] && alert "Vault backup on ${NODE} recovered."
 rm -f "$FAILS"
 log "ok $(git rev-parse --short HEAD)"
