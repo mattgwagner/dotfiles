@@ -1,7 +1,7 @@
-# Home services (thinkstation)
+# Home services (omarchy)
 
 Plausible (`analytics.redleg.dev`), listmonk (`listmonk.redleg.dev`) and the
-home Cloudflare tunnel run on the ThinkStation (Omarchy) as plain
+home Cloudflare tunnel run on omarchy (the Beelink; moved from thinkstation 2026-12-18) as plain
 `docker compose` projects, no Portainer. Layout on the host:
 
 ```
