@@ -27,6 +27,8 @@ trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 
 # Count consecutive stuck cycles (conflict / rejected push; a fetch failure is just offline).
+# A stuck cycle exits 1 so systemd marks the unit failed (systemctl --user --failed);
+# a fetch failure still exits 0.
 FAILS="$REPO/.git/vault-backup.fails"
 stuck() {
   log "$1"
@@ -62,18 +64,18 @@ repair() {
 git fetch -q origin "$BRANCH" || { log "fetch failed, retry next cycle"; exit 0; }
 if ! git merge -q --no-edit origin/"$BRANCH"; then
   git merge --abort 2>/dev/null || true
-  repair "merge conflict" || exit 0
+  repair "merge conflict" || exit 1
 fi
 
 # 4. Push, with one retry if another node pushed between our fetch and push.
 if ! git push -q origin "$BRANCH" 2>/dev/null; then
   git fetch -q origin "$BRANCH"
   if git merge -q --no-edit origin/"$BRANCH"; then
-    git push -q origin "$BRANCH" 2>/dev/null || { stuck "push still rejected, retry next cycle"; exit 0; }
+    git push -q origin "$BRANCH" 2>/dev/null || { stuck "push still rejected, retry next cycle"; exit 1; }
   else
     git merge --abort 2>/dev/null || true
-    repair "conflict on retry" || exit 0
-    git push -q origin "$BRANCH" 2>/dev/null || { stuck "push still rejected, retry next cycle"; exit 0; }
+    repair "conflict on retry" || exit 1
+    git push -q origin "$BRANCH" 2>/dev/null || { stuck "push still rejected, retry next cycle"; exit 1; }
   fi
 fi
 rm -f "$FAILS"
